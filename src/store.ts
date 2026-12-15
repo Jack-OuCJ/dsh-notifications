@@ -8,7 +8,12 @@ export type Context = DeliveryContext & {
   modules: {entries: {state: Observable<{syncing: boolean}>}; manifest: {modules: readonly {id: string; rev: string}[]}}
   locale: Observable<{active: string}>
   workspaces: {list: Observable<Workspaces>}
-  uiWorkspace: {sectionForWorkspace?(workspace: Workspace): Section}
+  uiWorkspace: {
+    sectionForWorkspace?(workspace: Workspace): Section
+    dockUnreadFilters?: {
+      register(filter: { excludes(id: string): boolean; subscribe(changed: () => void): () => void }): () => void
+    }
+  }
   get(name: 'claudeStyleNotifications'): {retire(): void} | undefined
 }
 

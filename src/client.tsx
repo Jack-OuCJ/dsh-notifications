@@ -31,6 +31,13 @@ function menuLabel(state: State, target: Target, id: string, active: boolean) {
 export function apply(ctx: Client) {
   const store = createStore(ctx)
   ctx.effect(() => store.dispose)
+  const filters = ctx.uiWorkspace.dockUnreadFilters
+  if (filters) {
+    ctx.effect(() => filters.register({
+      subscribe: store.subscribe,
+      excludes: id => Boolean(store.getSnapshot().sources('session', id)?.length),
+    }))
+  }
   const inject = () => ({ hooks: { alerts: store }, edit: store.edit, connect: store.connect, system: store.system })
   function register(name: string, component: typeof Muted | typeof HoverSources | typeof Preferences | typeof SectionItem) {
     ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'dsh-notifications', order: 100, inject }, component))
