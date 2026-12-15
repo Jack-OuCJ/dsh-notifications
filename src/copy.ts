@@ -1,0 +1,31 @@
+export const zh = {
+  system: '系统通知', background: '仅在窗口处于后台时通知', sound: '提示音',
+  volume: '音量', low: '轻柔', medium: '适中', high: '清晰',
+  finished: '运行结束', approval: '等待授权', answer: '等待回答', other: '其他待处理请求',
+  events: '提醒事件', mute: '免打扰', hint: '只关闭通知和提示音，未读标记和待处理请求仍会保留。',
+  projects: '项目', tasks: '任务', workspace: '工作区', session: '会话',
+  enable: '开启免打扰', disable: '关闭免打扰', inherited: '继承自', sources: '免打扰来源：',
+  remove: '解除', retry: '重试', loading: '正在读取通知设置…',
+  denied: '系统已拒绝通知。请在系统或浏览器的网站设置中允许通知，再返回此处。提示音不受影响。',
+  unsupported: '当前环境不支持系统通知。可使用支持通知的浏览器或桌面客户端。',
+  permission: '尚未获得通知权限。请重新开启系统通知并允许访问。',
+  legacy: 'Claude Style 仍在发送提醒。请更新主题后重试，或停用主题后重试。',
+  failed: '无法读取或保存通知设置。请检查连接和配置档写入权限后重试。',
+  handoff: '未能接管 Claude Style 的提醒。请检查配置档写入权限后重试。',
+}
+export type Copy = typeof zh
+export const en: Copy = {
+  system: 'System notifications', background: 'Notify only when the window is in the background', sound: 'Sound cues',
+  volume: 'Volume', low: 'Soft', medium: 'Medium', high: 'Clear',
+  finished: 'Run ended', approval: 'Waiting for approval', answer: 'Waiting for an answer', other: 'Other requests',
+  events: 'Events', mute: 'Do not disturb', hint: 'Silence notifications and sound cues without hiding unread badges or pending requests.',
+  projects: 'Projects', tasks: 'Tasks', workspace: 'Workspace', session: 'Session',
+  enable: 'Mute', disable: 'Unmute', inherited: 'Inherited from', sources: 'Muted by: ',
+  remove: 'Unmute', retry: 'Retry', loading: 'Loading notification settings…',
+  denied: 'Notifications are blocked. Allow notifications in system or browser site settings, then return here. Sound cues still work.',
+  unsupported: 'System notifications are unavailable here. Use a supported browser or desktop client.',
+  permission: 'Permission not granted. Turn on notifications again and allow access.',
+  legacy: 'Claude Style still handles alerts. Update or disable the theme, then retry.',
+  failed: 'Could not load or save settings. Check your connection and profile write access, then retry.',
+  handoff: 'Could not take over Claude Style alerts. Check profile write access, then retry.',
+}
