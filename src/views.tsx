@@ -1,9 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { MenuItemButton, Switch, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { State, Store } from './store.ts'
-import type { Section, Settings } from './settings.ts'
+import { tones, type Section, type Settings } from './settings.ts'
 
-type Props = Pick<Store, 'edit' | 'system' | 'connect'> & { useAlerts<T>(select: (state: State) => T): T }
+type Props = Pick<Store, 'previewTone' | 'edit' | 'system' | 'connect'> & { useAlerts<T>(select: (state: State) => T): T }
 const secondary = 'var(--dsw-alias-label-secondary)'
 const row: CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '11px 0', fontSize: 14, lineHeight: '20px' }
 const note = { color: secondary, fontSize: 12, lineHeight: '18px' }
@@ -14,8 +14,8 @@ function Row({label, children}: {label: string; children: ReactNode}) {
   return <div style={row}><span style={{flex: '1 1 130px', overflowWrap:'anywhere'}}>{label}</span>{children}</div>
 }
 
-export function Preferences({useAlerts, edit, system, connect}: Props) {
-  const {settings, busy, ready, text: t, problem, permission, title} = useAlerts(state => state)
+export function Preferences({useAlerts, previewTone, edit, system, connect}: Props) {
+  const {settings, busy, ready, previewFailed, text: t, problem, permission, title} = useAlerts(state => state)
   const blocked = permission === 'denied' || permission === 'unsupported'
   const warning = blocked ? t[permission] : settings.system && permission !== 'granted' ? t.permission : ''
   function toggle(label: string, value: boolean, onChange: (enabled: boolean) => void, disabled = false) {
@@ -32,6 +32,17 @@ export function Preferences({useAlerts, edit, system, connect}: Props) {
       {warning && <div style={note} role="status">{warning}</div>}
       {toggle(t.background, settings.background, background => edit({background}))}
       {toggle(t.sound, level !== 'off', enabled => edit({sound: enabled ? 'low' : 'off'}))}
+      {level === 'off' && <div style={note}>{t.toneHint}</div>}
+      {level !== 'off' && <Row label={t.tone}>
+        <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
+          <select aria-label={t.tone} value={settings.tone} disabled={busy} style={action}
+            onChange={e => edit({tone: e.currentTarget.value as Settings['tone']})}>
+            {tones.map(id => <option key={id} value={id}>{t[id]}</option>)}
+          </select>
+          <button type="button" style={action} disabled={busy} onClick={previewTone}>{t.preview}</button>
+        </div>
+      </Row>}
+      {previewFailed && <div role="alert" style={note}>{t.previewFailed}</div>}
       {level !== 'off' && <Row label={t.volume}><select aria-label={t.volume} value={level} disabled={busy} style={action}
         onChange={e => edit({sound: e.currentTarget.value as Settings['sound']})}>
         {(['low','medium','high'] as const).map(id => <option key={id} value={id}>{t[id]}</option>)}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { startDelivery, type DeliveryStore } from '../src/delivery.ts'
+import { tones as choices } from '../src/settings.ts'
+import { startDelivery, type DeliveryContext, type DeliveryStore } from '../src/delivery.ts'
 
 function source<T>(value: T) {
   const listeners = new Set<() => void>()
@@ -17,7 +18,7 @@ function source<T>(value: T) {
   }
 }
 
-type State = { running?: boolean; pendingInteraction?: { key: string; kind: string } }
+type State = { running?: boolean; pendingInteraction?: { key: string; kind: string; reason?: string; questions?: {question: string}[] } }
 function setup(t: TestContext, initial: Record<string, State> = {}, phase = 'ready') {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const notes: Notice[] = []
@@ -43,10 +44,10 @@ function setup(t: TestContext, initial: Record<string, State> = {}, phase = 'rea
     currentTime = 0
     destination = {}
     createGain() {
-      return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }
+      return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} }, connect() {} }
     }
     createOscillator() {
-      const frequency = { value: 0 }
+      const frequency = { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} }
       return { frequency, connect() {}, start() { tones.push(frequency.value) }, stop() {} }
     }
     async close() { Audio.closed = true }
@@ -54,7 +55,7 @@ function setup(t: TestContext, initial: Record<string, State> = {}, phase = 'rea
   const browser = { focus() {}, Notification: Notice, AudioContext: Audio }
   Object.assign(globalThis, browser, { document: page, window: browser })
   const prefs: ReturnType<DeliveryStore['get']> = {
-    system: true, background: true, sound: 'off', finished: true, approval: true, answer: true, other: true,
+    system: true, background: true, sound: 'off', tone: 'classic', finished: true, approval: true, answer: true, other: true,
   }
   const generation = source<{ id: number } | undefined>({ id: 1 })
   const ctx = {
@@ -81,6 +82,61 @@ function setup(t: TestContext, initial: Record<string, State> = {}, phase = 'rea
   const publish = (snapshot: Record<string, State>) => ctx.uiSession.sessionStatus.publish(new Map(Object.entries(snapshot)))
   return { notes, opened, publish, prefs, ctx, generation, Notice, Audio, tones, errors, stop, page, rules, flush: () => t.mock.timers.tick(200) }
 }
+
+for (const method of ['events', 'page'] as const) test(`${method} previews the session title and final public reply, not code or reasoning`, async t => {
+  const {ctx, publish, flush, notes} = setup(t)
+  const session: DeliveryContext['remote']['session'] = ctx.remote.session
+  const requests: object[] = []
+  session[method] = async (request, signal) => {
+    requests.push(request)
+    signal.throwIfAborted()
+    return {ok: true, value: {records: [
+      {event: {type: 'assistant/message', data: {turn: 2, message: {content: [
+        {type:'reasoning',text:'private'}, {type:'text',text:'**完成**\n```sh\nsecret\n```\n[查看](https://example.org)'},
+      ]}}}}, {event: {type:'turn/end', data:{turn:2, reason:{kind:'completed'}}}},
+    ]}}
+  }
+  publish({a:{running:false}})
+  flush()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(requests, [{address: {kind:'session', sessionId:'a'}, maxMessages:1}])
+  assert.deepEqual(notes.map(n => [n.title, n.options.body]), [['Alpha', '完成 查看']])
+})
+
+test('a failed events read falls back to the label without retrying through page', async t => {
+  const {ctx, publish, flush, notes} = setup(t)
+  const session: DeliveryContext['remote']['session'] = ctx.remote.session
+  const calls: string[] = []
+  session.events = async () => { calls.push('events'); throw new Error('offline') }
+  session.page = async () => { calls.push('page'); return {ok:false} }
+  publish({a:{running:false}})
+  flush()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(calls, ['events'])
+  assert.deepEqual(notes.map(n => [n.title, n.options.body]), [['Alpha', '运行结束']])
+})
+
+test('empty turn never replays a previous answer', async t => {
+  const {ctx, publish, flush, notes} = setup(t)
+  const session: DeliveryContext['remote']['session'] = ctx.remote.session
+  session.page = async () => ({ok:true, value:{records:[
+    {event:{type:'assistant/message',data:{turn:1,message:{content:[{type:'text',text:'previous'}]}}}},
+    {event:{type:'turn/end',data:{turn:2,reason:{kind:'completed'}}}},
+  ]}})
+  publish({a:{running:false}})
+  flush()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(notes[0].options.body, '运行结束')
+})
+
+test('questions and approval requests show details', t => {
+  const {publish, flush, notes} = setup(t)
+  publish({a:{pendingInteraction:{kind:'question',key:'q',questions:[{question:'继续吗？'}]}}})
+  flush()
+  publish({a:{pendingInteraction:{kind:'approval',key:'a',reason:'读取目录'}}})
+  flush()
+  assert.deepEqual(notes.map(n => n.options.body), ['继续吗？','读取目录'])
+})
 
 test('AC03: only a top-level running → stopped transition notifies, and click opens that session', t => {
   const { notes, opened, publish, flush } = setup(t)
@@ -178,6 +234,27 @@ test('AC04: a resolved refresh with an unavailable host list cannot resume stale
   flush()
   assert.equal(notes.length,0)
   assert.equal(errors.length,1)
+})
+
+test('preview respects mute, supports every tone and matches delivery', async t => {
+  const { prefs, stop, tones, errors, publish, flush } = setup(t)
+  await stop.previewTone()
+  assert.equal(tones.length, 0)
+  prefs.sound = 'medium'
+  for (const tone of choices) {
+    prefs.tone = tone
+    await stop.previewTone()
+    assert.ok(tones.length, tone)
+    tones.length = 0
+  }
+  prefs.tone = 'night'
+  await stop.previewTone()
+  const chord = tones.splice(0)
+  assert.deepEqual(chord, [293.66, 440, 554.37, 880])
+  publish({ b: request('approval', 'night') })
+  flush()
+  assert.deepEqual(tones, chord)
+  assert.deepEqual(errors, [])
 })
 
 test('AC01/02/04: permission and visibility gate only system notices; audio is independent', t => {

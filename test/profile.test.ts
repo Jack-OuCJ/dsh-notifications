@@ -2,6 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { preferences, type Profile } from '../src/profile.ts'
 
+test('existing volume survives the new tone default and tone changes persist', async () => {
+  const open = fixture()
+  await open().edit({sound: 'medium'})
+  assert.equal((await open().connect()).tone, 'night')
+  await open().edit({tone: 'warm'})
+  await assert.rejects(open().edit({tone: 'unknown'} as never))
+  const saved = await open().connect()
+  assert.equal(saved.tone, 'warm')
+  assert.equal(saved.sound, 'medium')
+})
+
 test('failed handoff blocks delivery, retry preserves explicit choices and never reimports', async () => {
   const open = fixture()
   const profile = open()

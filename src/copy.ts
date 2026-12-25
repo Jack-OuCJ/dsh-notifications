@@ -1,5 +1,8 @@
 export const zh = {
   system: '系统通知', background: '仅在窗口处于后台时通知', sound: '提示音',
+  toneHint: '开启后可选择音色并试听。', previewFailed: '无法试听，请检查声音设置后再试。',
+  tone: '音色', preview: '试听', night: '晚安 · 原版', light: '晚安 · 轻', warm: '晚安 · 暖', air: '晚安 · 空灵',
+  wood: '轻木', cloud: '云朵', drop: '水珠', bell: '风铃', bamboo: '竹节', classic: '经典提示音',
   volume: '音量', low: '轻柔', medium: '适中', high: '清晰',
   finished: '运行结束', approval: '等待授权', answer: '等待回答', other: '其他待处理请求',
   events: '提醒事件', mute: '免打扰', hint: '静音通知和提示音，保留侧栏未读标记和待处理请求。',
@@ -16,6 +19,9 @@ export const zh = {
 export type Copy = typeof zh
 export const en: Copy = {
   system: 'System notifications', background: 'Notify only when the window is in the background', sound: 'Sound cues',
+  toneHint: 'Turn on sound cues to choose and preview a tone.', previewFailed: 'Check your sound settings and try previewing again.',
+  tone: 'Tone', preview: 'Preview', night: 'Goodnight · Original', light: 'Goodnight · Light', warm: 'Goodnight · Warm', air: 'Goodnight · Airy',
+  wood: 'Wood', cloud: 'Cloud', drop: 'Droplet', bell: 'Chime', bamboo: 'Bamboo', classic: 'Classic',
   volume: 'Volume', low: 'Soft', medium: 'Medium', high: 'Clear',
   finished: 'Run ended', approval: 'Waiting for approval', answer: 'Waiting for an answer', other: 'Other requests',
   events: 'Events', mute: 'Do not disturb', hint: 'Silence notifications and sound cues without hiding sidebar unread marks or pending requests.',

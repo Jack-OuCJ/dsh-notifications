@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import { defaults, type Change, type Settings } from './settings.ts'
+import { defaults, tones, type Change, type Settings } from './settings.ts'
 
 const fields = z.strictObject({
+  tone: z.enum(tones),
   system: z.boolean(), sound: z.enum(['off', 'low', 'medium', 'high']), background: z.boolean(),
   finished: z.boolean(), approval: z.boolean(), answer: z.boolean(), other: z.boolean(),
 }).partial()

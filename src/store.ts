@@ -25,16 +25,17 @@ export function createStore(ctx: Context) {
   let settings: Settings = { ...defaults, section: [], workspace: [], session: [] }
   let ready = false
   let busy = false
+  let previewFailed = false
   let problem = ''
   let syncProblem = ''
-  let stop: (() => void) | undefined
+  let stop: ReturnType<typeof startDelivery> | undefined
   const controller = new AbortController()
   const listeners = new Set<() => void>()
   const isZh = () => ctx.locale.getSnapshot().active === 'zh'
   const copy = () => isZh() ? zh : en
   function snapshot() {
     const rules = ownership(settings, ctx.sessions.list.getSnapshot(), ctx.workspaces.list.getSnapshot(), ctx.uiWorkspace.sectionForWorkspace)
-    return { settings, ready, busy, problem: syncProblem || problem, permission: permission(), text: copy(), ...rules }
+    return { settings, ready, busy, previewFailed, problem: syncProblem || problem, permission: permission(), text: copy(), ...rules }
   }
   let state = snapshot()
   function publish() {
@@ -68,6 +69,7 @@ export function createStore(ctx: Context) {
   }
   let version = 0
   async function request(change: Change | 'connect') {
+    previewFailed = false
     const attempt = ++version
     const previous = settings
     if (change === 'connect') {
@@ -90,7 +92,7 @@ export function createStore(ctx: Context) {
       if (controller.signal.aborted || attempt !== version) return
       if (!response.ok || !result.settings) throw new Error(result.error)
       if (result.retired) ctx.get('claudeStyleNotifications')?.retire()
-      settings = result.settings
+      settings = { ...defaults, ...result.settings }
       ready = true
       busy = false
       publish()
@@ -103,6 +105,14 @@ export function createStore(ctx: Context) {
       const reason = cause instanceof Error ? cause.message : ''
       error(reason === 'legacy' ? copy().legacy : reason === 'handoff' ? copy().handoff : copy().failed)
     }
+  }
+  async function previewTone() {
+    if (!stop || busy) return
+    const attempt = version
+    const ok = await stop.previewTone()
+    if (attempt !== version || controller.signal.aborted) return
+    previewFailed = !ok
+    publish()
   }
   function edit(change: Change) {
     if (ready && !busy) void request(change)
@@ -144,7 +154,7 @@ export function createStore(ctx: Context) {
     unsubscribe.forEach(off => off())
     listeners.clear()
   }
-  return { getSnapshot: () => state, subscribe, connect, edit, system, dispose }
+  return { getSnapshot: () => state, subscribe, connect, edit, system, previewTone, dispose }
 }
 export type Store = ReturnType<typeof createStore>
 export type State = ReturnType<Store['getSnapshot']>

@@ -1,5 +1,8 @@
+export const tones = ['night','light','warm','air','wood','cloud','drop','bell','bamboo','classic'] as const
+export type Tone = typeof tones[number]
 export const defaults = {
   system: false,
+  tone: 'night' as Tone,
   sound: 'off' as 'off' | 'low' | 'medium' | 'high',
   background: true,
   finished: true,

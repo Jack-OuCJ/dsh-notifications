@@ -38,7 +38,7 @@ export function apply(ctx: Client) {
       excludes: id => Boolean(store.getSnapshot().sources('session', id)?.length),
     }))
   }
-  const inject = () => ({ hooks: { alerts: store }, edit: store.edit, connect: store.connect, system: store.system })
+  const inject = () => ({ hooks: { alerts: store }, previewTone: store.previewTone, edit: store.edit, connect: store.connect, system: store.system })
   function register(name: string, component: typeof Muted | typeof HoverSources | typeof Preferences | typeof SectionItem) {
     ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'dsh-notifications', order: 100, inject }, component))
   }

@@ -1,24 +1,63 @@
+import type { Tone } from './settings.ts'
 import { browserOutput } from './delivery/browser.ts'
 
 type Source<T> = { getSnapshot(): T; subscribe(listener: () => void): () => void }
 type Row = { displayTitle: string; running: boolean; origin?: string }
-type Status = { running?: boolean; pendingInteraction?: { key: string; kind: string; review?: readonly unknown[]; getSnapshot?(): {state?: string} } }
+type Status = { running?: boolean; pendingInteraction?: { key: string; kind: string; review?: readonly unknown[]; getSnapshot?(): {state?: string}; questions?: readonly {question: string}[]; reason?: string; toolName?: string } }
+type RecordFrame = { event: { type: string; data: {
+  turn?: number; interrupted?: boolean; reason?: { kind: string; error?: { message?: string } }
+  message?: { content?: { type: string; text?: string }[] }
+} } }
+
+function preview(text: string) {
+  const plain = text.replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)/g, ' ')
+    .replace(/!?\[([^\]\n]*)\]\([^\n)]*\)/g, '$1').replace(/^\s*(?:#{1,6}|>|[-*+])\s+/gm, '')
+    .replace(/\*\*|__|~~|`/g, '').replace(/\s+/g, ' ').trim()
+  const chars = Array.from(plain)
+  return chars.length > 150 ? chars.slice(0, 149).join('') + '…' : plain
+}
+
+function reply(records: RecordFrame[]) {
+  let turn: number | undefined
+  for (let i = records.length - 1; i >= 0; i--) {
+    const { type, data } = records[i].event
+    if (type === 'turn/start' || type === 'user/message') break
+    if (type === 'turn/end') {
+      if (turn !== undefined) break
+      if (data.reason?.kind === 'error') return preview(data.reason.error?.message ?? '')
+      if (data.reason?.kind !== 'completed') break
+      turn = data.turn
+    } else if (type === 'assistant/message') {
+      if (turn === undefined || data.turn !== turn || data.interrupted) break
+      const blocks = data.message?.content ?? []
+      if (blocks.some(b => b.type === 'tool-call')) break
+      return preview(blocks.filter(b => b.type === 'text').map(b => b.text).join(' '))
+    }
+  }
+  return ''
+}
 type Sound = 'off' | 'low' | 'medium' | 'high'
 type Kind = 'finished' | 'approval' | 'answer' | 'other'
+type ReadHistory = (request: {address: {kind: 'session'; sessionId: string}; maxMessages: number}, signal: AbortSignal) =>
+  Promise<{ok: false} | {ok: true; value: {records: RecordFrame[]}}>
 
 export interface DeliveryContext {
   sessions: {
     list: Source<{ ids: readonly string[]; byId: Readonly<Record<string, Row>>; phase: string }>
     refresh(): Promise<void>
   }
-  remote: { session: { list(request: object): Promise<{ok: false} | {ok: true; value: { items: readonly {sessionId: string; running?: boolean}[] }}> } }
+  remote: { session: {
+    list(request: object): Promise<{ok: false} | {ok: true; value: { items: readonly {sessionId: string; running?: boolean}[] }}>
+    events?: ReadHistory
+    page?: ReadHistory
+  } }
   uiSession: { sessionStatus: Source<ReadonlyMap<string, Status>> }
   uiWorkspace: { openSession(id: string): void }
   get(name: 'connection'): { generation: Source<{ id: number } | undefined> }
 }
 
 export interface DeliveryStore {
-  get(): Record<Kind, boolean> & { system: boolean; sound: Sound; background: boolean }
+  get(): Record<Kind, boolean> & { system: boolean; sound: Sound; tone: Tone; background: boolean }
   muteCheck(id: string): () => boolean | undefined
   subscribe(listener: () => void): () => void
   error(message: string, retry?: () => void): void
@@ -30,19 +69,19 @@ const labels = {
   en: { finished: 'Run ended', approval: 'Waiting for approval', answer: 'Waiting for an answer', other: 'Action needed' },
 }
 
-type Cue = { muted: () => boolean | undefined; id: string; kind: Kind; key?: string; system: boolean; sound: boolean }
+type Cue = { muted: () => boolean | undefined; id: string; kind: Kind; key?: string; system: boolean; sound: boolean; body?: string; pending?: Promise<void> }
 
 function notice(cues: Cue[], rows: Readonly<Record<string, Row>>, zh: boolean) {
   const text = labels[zh ? 'zh' : 'en']
   const titleOf = (id: string) => rows[id]?.displayTitle || 'DSH'
   const { id, kind } = cues[0]
-  if (cues.length === 1) return { id, title: titleOf(id), body: text[kind] }
+  if (cues.length === 1) return { id, title: titleOf(id), body: cues[0].body || text[kind] }
   const title = zh ? `${cues.length} 个会话` : `${cues.length} sessions`
-  const body = cues.slice(0, 3).map(cue => titleOf(cue.id) + (zh ? '：' : ': ') + text[cue.kind]).join('\n')
+  const body = cues.slice(0, 3).map(cue => titleOf(cue.id) + (zh ? '：' : ': ') + (cue.body || text[cue.kind])).join('\n')
   return { id, title, body }
 }
 
-export function startDelivery(ctx: DeliveryContext, store: DeliveryStore): () => void {
+export function startDelivery(ctx: DeliveryContext, store: DeliveryStore) {
   const { list } = ctx.sessions
   const status = ctx.uiSession.sessionStatus
   const output = browserOutput(ctx, store)
@@ -68,9 +107,12 @@ export function startDelivery(ctx: DeliveryContext, store: DeliveryStore): () =>
     return ready
   }
 
-  function flush() {
+  async function flush() {
     timer = undefined
-    const cues = eligible().sort((a, b) => Number(a.kind === 'finished') - Number(b.kind === 'finished'))
+    const ready = eligible()
+    const pending = ready.map(cue => cue.pending).filter(Boolean)
+    if (pending.length) await Promise.all(pending)
+    const cues = eligible().filter(cue => ready.includes(cue)).sort((a, b) => Number(a.kind === 'finished') - Number(b.kind === 'finished'))
     for (const cue of cues) batch.delete(cue.id)
     const visible = cues.filter(cue => cue.system)
     if (visible.length) {
@@ -84,7 +126,21 @@ export function startDelivery(ctx: DeliveryContext, store: DeliveryStore): () =>
   function queue(id: string, kind: Kind, key?: string) {
     const muted = store.muteCheck(id)
     if (!store.get()[kind] || muted() || (kind === 'finished' && batch.has(id))) return
-    batch.set(id, { muted, id, kind, key, system: output.canNotify(), sound: store.get().sound !== 'off' })
+    const cue: Cue = { muted, id, kind, key, system: output.canNotify(), sound: store.get().sound !== 'off' }
+    batch.set(id, cue)
+    if (cue.system && kind === 'finished' && muted() === false) {
+      const session = ctx.remote.session
+      // Only older hosts need page. A denied or failed read must not trigger a second request.
+      const readHistory = session.events ?? session.page
+      if (readHistory) {
+        cue.pending = readHistory.call(session, { address: { kind: 'session', sessionId: id }, maxMessages: 1 }, AbortSignal.timeout(800))
+          .then(result => { if (result.ok) cue.body = reply(result.value.records) }).catch(() => {})
+      }
+    } else if (kind === 'approval' || kind === 'answer') {
+      const request = status.getSnapshot().get(id)?.pendingInteraction
+      const detail = kind === 'approval' ? request?.reason || request?.toolName : request?.questions?.[0]?.question
+      if (detail) cue.body = preview(detail)
+    }
     timer ??= setTimeout(flush, 200)
   }
 
@@ -164,7 +220,7 @@ export function startDelivery(ctx: DeliveryContext, store: DeliveryStore): () =>
   const offList = list.subscribe(read)
   const offStatus = status.subscribe(read)
   read()
-  return () => {
+  function stop() {
     disposed = true
     reset()
     offGeneration()
@@ -173,4 +229,5 @@ export function startDelivery(ctx: DeliveryContext, store: DeliveryStore): () =>
     offStatus()
     output.dispose()
   }
+  return Object.assign(stop, { previewTone: output.previewTone })
 }
