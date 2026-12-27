@@ -15,7 +15,7 @@
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {
-      "inject": ["slots", "contextMenus", "locale", "sessions", "workspaces", "uiSession", "uiSession.sessionStatus", "uiWorkspace", "connection", "remote", "remote.session", "modules"],
+      "inject": ["slots", "contextMenus", "locale", "sessions", "workspaces", "uiSession", "uiSession:sessionStatus", "uiWorkspace", "connection", "remote", "remote:session", "modules"],
       "platform": "web"
     }
   },
