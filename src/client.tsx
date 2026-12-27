@@ -2,7 +2,7 @@ import { createStore, type Context, type State } from './store.ts'
 import { Bell, HoverSources, Muted, Preferences, SectionItem } from './views.tsx'
 
 export const name = 'dsh-notifications'
-export const inject = ['slots', 'contextMenus', 'locale', 'sessions', 'workspaces', 'uiSession', 'uiSession.sessionStatus', 'uiWorkspace', 'connection', 'remote', 'remote.session', 'modules']
+export const inject = ['slots', 'contextMenus', 'locale', 'sessions', 'workspaces', 'uiSession', 'uiSession:sessionStatus', 'uiWorkspace', 'connection', 'remote', 'remote:session', 'modules']
 
 type Target = 'workspace' | 'session'
 type Dispose = () => void
